@@ -4,14 +4,27 @@
 
 The meal log is the use case. The part worth reading is the loop: how to use a stronger model as a reviewer, feed its corrections back to a cheaper one, and cut review calls once the cheaper one is good enough.
 
-## How it works
+## AI workflow
 
+```mermaid
+flowchart TD
+    P["Meal photo"]:::person --> L["Local vision model<br/>estimates items and calories"]:::local
+    MEM[("Lessons and<br/>corrected items")]:::code -- "added to the prompt" --> L
+    L --> G{"Review needed?"}:::code
+    G -- "not graduated, low confidence,<br/>or random 20% check" --> C["Claude reviews<br/>photo and estimate"]:::claude
+    G -- "graduated" --> DB[("Postgres<br/>local and final values")]:::code
+    C -- "corrected values" --> DB
+    C -- "what to do better next time" --> MEM
+    DB -- "median error of last 20 reviews" --> G
+    DB --> R["Reply and daily progress"]:::person
+
+    classDef local fill:#d9f2e3,stroke:#1a7f4b,color:#0b2e1c
+    classDef claude fill:#fde3d3,stroke:#c4562a,color:#4a1d0a
+    classDef person fill:#dbe9ff,stroke:#2f6fdb,color:#0c2450
+    classDef code fill:#eceff3,stroke:#6b7685,color:#1c232c
 ```
-photo ─► local model (Ollama) ─► Claude review ─► final values in Postgres
-            ▲                         │
-            │                         ├─► food_lessons     general rules  ("bento rice is about 250 g")
-            └── next prompt ◄─────────┴─► food_reference   corrected items, matched by name
-```
+
+Green = local model · orange = Claude · blue = person · grey = code or data
 
 1. The local model estimates items, portions and macros. Its prompt includes lessons from earlier reviews.
 2. If an item matches a corrected one, the local model gets a second, text-only pass with those reference values.
