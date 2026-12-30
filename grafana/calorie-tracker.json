@@ -1,0 +1,1096 @@
+{
+  "__inputs": [
+    {
+      "name": "DS_MEALS",
+      "label": "meals",
+      "type": "datasource",
+      "pluginId": "grafana-postgresql-datasource",
+      "pluginName": "PostgreSQL"
+    }
+  ],
+  "uid": "calorie-tracker",
+  "title": "熱量攝取（拍照）",
+  "tags": [
+    "nutrition",
+    "food-photo"
+  ],
+  "timezone": "Asia/Taipei",
+  "schemaVersion": 39,
+  "editable": true,
+  "refresh": "5m",
+  "time": {
+    "from": "now-30d",
+    "to": "now"
+  },
+  "templating": {
+    "list": []
+  },
+  "panels": [
+    {
+      "type": "bargauge",
+      "title": "今天 vs 目標",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_MEALS}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 130,
+          "decimals": 0,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#73A7FF",
+                "value": null
+              },
+              {
+                "color": "#FF9830",
+                "value": 100
+              },
+              {
+                "color": "#F2495C",
+                "value": 115
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "showUnfilled": true,
+        "valueMode": "color",
+        "namePlacement": "top",
+        "sizing": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "/^value$/",
+          "values": true
+        }
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "o": true
+            }
+          }
+        }
+      ],
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_MEALS}"
+          },
+          "refId": "A",
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "WITH d AS (SELECT ($__timeTo()::timestamptz AT TIME ZONE 'Asia/Taipei')::date AS day),\nt AS (SELECT nt.* FROM nutrition_targets nt, d WHERE nt.effective_from <= d.day\n      ORDER BY nt.effective_from DESC LIMIT 1),\na AS (SELECT COALESCE(sum(kcal * share_ratio), 0) AS kcal, COALESCE(sum(carb_g * share_ratio), 0) AS carb,\n             COALESCE(sum(fat_g * share_ratio), 0) AS fat, COALESCE(sum(protein_g * share_ratio), 0) AS protein\n      FROM photo_meals, d WHERE eaten_at = d.day)\nSELECT 1 AS o, '卡路里  ' || to_char(a.kcal, 'FM999,990') || ' / ' || to_char(t.kcal, 'FM999,990') || ' 卡' AS metric,\n       round(a.kcal / t.kcal * 100) AS value FROM a, t\nUNION ALL SELECT 2, '碳水化合物  ' || round(a.carb) || ' / ' || round(t.carb_g) || ' g', round(a.carb / NULLIF(t.carb_g, 0) * 100) FROM a, t\nUNION ALL SELECT 3, '脂肪  ' || round(a.fat) || ' / ' || round(t.fat_g) || ' g', round(a.fat / NULLIF(t.fat_g, 0) * 100) FROM a, t\nUNION ALL SELECT 4, '蛋白質  ' || round(a.protein) || ' / ' || round(t.protein_g) || ' g', round(a.protein / NULLIF(t.protein_g, 0) * 100) FROM a, t\nORDER BY o"
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "今天還能吃（負 = 超過）",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_MEALS}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 6,
+        "h": 5
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#F2495C",
+                "value": null
+              },
+              {
+                "color": "#73BF69",
+                "value": 0
+              }
+            ]
+          },
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_MEALS}"
+          },
+          "refId": "A",
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "WITH d AS (SELECT ($__timeTo()::timestamptz AT TIME ZONE 'Asia/Taipei')::date AS day)\nSELECT (SELECT kcal FROM nutrition_targets, d WHERE effective_from <= d.day ORDER BY effective_from DESC LIMIT 1)\n     - (SELECT COALESCE(sum(kcal * share_ratio), 0) FROM photo_meals, d WHERE eaten_at = d.day) AS \"還能吃\""
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "今天記了幾餐",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_MEALS}"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 0,
+        "w": 6,
+        "h": 5
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "",
+          "decimals": 0,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_MEALS}"
+          },
+          "refId": "A",
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT count(*) AS \"今天記了幾餐\" FROM photo_meals WHERE eaten_at = ($__timeTo()::timestamptz AT TIME ZONE 'Asia/Taipei')::date"
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "地端 vs Claude 誤差（最近 20 筆中位數）",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_MEALS}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 5,
+        "w": 6,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 0,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#73BF69",
+                "value": null
+              },
+              {
+                "color": "#FF9830",
+                "value": 0.15
+              },
+              {
+                "color": "#F2495C",
+                "value": 0.3
+              }
+            ]
+          },
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_MEALS}"
+          },
+          "refId": "A",
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY abs_pct_err) AS \"地端誤差中位數\"\nFROM (SELECT abs_pct_err FROM v_food_learning ORDER BY reviewed_at DESC LIMIT 20) x"
+        }
+      ]
+    },
+    {
+      "type": "stat",
+      "title": "近 7 天平均熱量（有記錄的天）",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_MEALS}"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 5,
+        "w": 6,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "text",
+                "value": null
+              }
+            ]
+          },
+          "mappings": []
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "justifyMode": "center"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_MEALS}"
+          },
+          "refId": "A",
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT round(avg(kcal)) AS \"近 7 天平均\" FROM v_photo_daily\nWHERE day > ($__timeTo()::timestamptz AT TIME ZONE 'Asia/Taipei')::date - 7 AND day <= ($__timeTo()::timestamptz AT TIME ZONE 'Asia/Taipei')::date"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "每日熱量 vs 目標",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_MEALS}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 9,
+        "w": 12,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 80,
+            "lineWidth": 1,
+            "barAlignment": 0,
+            "showPoints": "never",
+            "spanNulls": false
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "攝取"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#73A7FF"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "目標"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#F2495C"
+                }
+              },
+              {
+                "id": "custom.drawStyle",
+                "value": "line"
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 2
+              },
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    8,
+                    6
+                  ]
+                }
+              },
+              {
+                "id": "custom.spanNulls",
+                "value": true
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_MEALS}"
+          },
+          "refId": "A",
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "rawSql": "SELECT (day::timestamp AT TIME ZONE 'Asia/Taipei') AS time, kcal AS \"攝取\", kcal_target AS \"目標\"\nFROM v_photo_daily WHERE $__timeFilter((day::timestamp AT TIME ZONE 'Asia/Taipei')) ORDER BY 1"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "熱量來源（碳水×4 / 脂肪×9 / 蛋白質×4）",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_MEALS}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 9,
+        "w": 12,
+        "h": 9
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 85,
+            "lineWidth": 0,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            },
+            "showPoints": "never"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "碳水"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#5BC4B4"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "脂肪"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#B877D9"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "蛋白質"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#FADE2A"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_MEALS}"
+          },
+          "refId": "A",
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "rawSql": "SELECT (day::timestamp AT TIME ZONE 'Asia/Taipei') AS time, carb_g * 4 AS \"碳水\", fat_g * 9 AS \"脂肪\", protein_g * 4 AS \"蛋白質\"\nFROM v_photo_daily WHERE $__timeFilter((day::timestamp AT TIME ZONE 'Asia/Taipei')) ORDER BY 1"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "三大營養素達成率（% of 目標）",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_MEALS}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 0,
+            "showPoints": "always",
+            "pointSize": 5,
+            "spanNulls": false,
+            "thresholdsStyle": {
+              "mode": "line+area"
+            }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              },
+              {
+                "color": "#FF983022",
+                "value": 100
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "碳水"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#5BC4B4"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "脂肪"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#B877D9"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "蛋白質"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#FADE2A"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_MEALS}"
+          },
+          "refId": "A",
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "rawSql": "SELECT (day::timestamp AT TIME ZONE 'Asia/Taipei') AS time,\n       round(carb_g / NULLIF(carb_target, 0) * 100) AS \"碳水\",\n       round(fat_g / NULLIF(fat_target, 0) * 100) AS \"脂肪\",\n       round(protein_g / NULLIF(protein_target, 0) * 100) AS \"蛋白質\"\nFROM v_photo_daily WHERE $__timeFilter((day::timestamp AT TIME ZONE 'Asia/Taipei')) ORDER BY 1"
+        }
+      ]
+    },
+    {
+      "type": "table",
+      "title": "最近的餐",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_MEALS}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 18,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "地端→審查"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "時間"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 130
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "卡"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 70
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_MEALS}"
+          },
+          "refId": "A",
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT to_char(COALESCE(eaten_ts, eaten_at::timestamptz) AT TIME ZONE 'Asia/Taipei', 'MM-DD HH24:MI') AS \"時間\",\n       COALESCE(meal, '') AS \"餐\",\n       (SELECT string_agg(i->>'name', '、') FROM jsonb_array_elements(items) i) AS \"品項\",\n       round(kcal * share_ratio) AS \"卡\",\n       CASE review_status WHEN 'reviewed' THEN '✅ Claude' WHEN 'skipped' THEN '🤖 地端' WHEN 'pending' THEN '⏳'\n                          WHEN 'failed' THEN '⚠️ 待補審' ELSE review_status END AS \"審查\",\n       CASE WHEN review_status = 'reviewed' AND kcal > 0 THEN (local_kcal - kcal) / kcal END AS \"地端→審查\",\n       '#' || id AS \"編號\"\nFROM photo_meals\nWHERE $__timeFilter(COALESCE(eaten_ts, eaten_at::timestamptz))\nORDER BY COALESCE(eaten_ts, eaten_at::timestamptz) DESC LIMIT 40"
+        }
+      ]
+    },
+    {
+      "type": "row",
+      "title": "地端模型學習進度",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 26,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "地端 vs Claude 熱量誤差（每週中位數，越低越好）",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_MEALS}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 27,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "always",
+            "pointSize": 6,
+            "spanNulls": true,
+            "axisPlacement": "auto"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "誤差中位數"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#FF9830"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "審查筆數"
+            },
+            "properties": [
+              {
+                "id": "custom.drawStyle",
+                "value": "bars"
+              },
+              {
+                "id": "custom.axisPlacement",
+                "value": "right"
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 40
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#73A7FF"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_MEALS}"
+          },
+          "refId": "A",
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "rawSql": "SELECT date_trunc('week', reviewed_at) AS time,\n       percentile_cont(0.5) WITHIN GROUP (ORDER BY abs_pct_err) AS \"誤差中位數\",\n       count(*) AS \"審查筆數\"\nFROM v_food_learning WHERE $__timeFilter(reviewed_at) GROUP BY 1 ORDER BY 1"
+        }
+      ]
+    },
+    {
+      "type": "table",
+      "title": "地端學到的經驗（Claude 歸納，×次數）",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_MEALS}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 27,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            }
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "×"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 50
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "#"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 50
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_MEALS}"
+          },
+          "refId": "A",
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "table",
+          "rawSql": "SELECT id AS \"#\", hits AS \"×\", lesson AS \"經驗\", to_char(last_seen, 'MM-DD') AS \"最近\"\nFROM food_lessons WHERE active ORDER BY hits DESC, last_seen DESC LIMIT 30"
+        }
+      ]
+    },
+    {
+      "type": "timeseries",
+      "title": "Claude 審查 token（每日；詳細與費用在 Langfuse「claude」project）",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_MEALS}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 35,
+        "w": 24,
+        "h": 7
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 80,
+            "lineWidth": 0,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            },
+            "showPoints": "never"
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "輸入"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#73A7FF"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "輸出"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#FF9830"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "審查次數"
+            },
+            "properties": [
+              {
+                "id": "custom.drawStyle",
+                "value": "line"
+              },
+              {
+                "id": "custom.stacking",
+                "value": {
+                  "mode": "none"
+                }
+              },
+              {
+                "id": "custom.axisPlacement",
+                "value": "right"
+              },
+              {
+                "id": "custom.lineWidth",
+                "value": 2
+              },
+              {
+                "id": "custom.showPoints",
+                "value": "always"
+              },
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "#73BF69"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "none"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_MEALS}"
+          },
+          "refId": "A",
+          "rawQuery": true,
+          "editorMode": "code",
+          "format": "time_series",
+          "rawSql": "SELECT date_trunc('day', reviewed_at AT TIME ZONE 'Asia/Taipei') AT TIME ZONE 'Asia/Taipei' AS time,\n       sum(review_input_tokens) AS \"輸入\", sum(review_output_tokens) AS \"輸出\", count(*) AS \"審查次數\"\nFROM photo_meals\nWHERE review_status = 'reviewed' AND review_input_tokens IS NOT NULL AND $__timeFilter(reviewed_at)\nGROUP BY 1 ORDER BY 1"
+        }
+      ]
+    }
+  ]
+}
