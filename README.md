@@ -8,14 +8,18 @@ The meal log is the use case. The part worth reading is the loop: how to use a s
 
 ```mermaid
 flowchart TD
-    P["Meal photo"]:::person --> L["Local vision model<br/>estimates items and calories"]:::local
-    MEM[("Lessons and<br/>corrected items")]:::code -- "added to the prompt" --> L
-    L --> G{"Review needed?"}:::code
-    G -- "not graduated, low confidence,<br/>or random 20% check" --> C["Claude reviews<br/>photo and estimate"]:::claude
+    P["Meal photo"]:::person --> L1["Local vision model, pass 1<br/>estimates items<br/>and calories"]:::local
+    MEM[("Memory<br/>lessons + corrected items")]:::code -- "lessons" --> L1
+    L1 --> Q{"Item seen before?"}:::code
+    MEM -- "corrected items" --> Q
+    Q -- "yes" --> L2["Local model, pass 2<br/>text only, adjusts to<br/>the corrected values"]:::local
+    Q -- "no" --> G{"Review needed?"}:::code
+    L2 --> G
+    G -- "still learning,<br/>low confidence,<br/>or random 20% check" --> C["Claude reviews<br/>photo and estimate"]:::claude
     G -- "graduated" --> DB[("Postgres<br/>local and final values")]:::code
     C -- "corrected values" --> DB
-    C -- "what to do better next time" --> MEM
-    DB -- "median error of last 20 reviews" --> G
+    C --> MEM
+    DB -- "median error of<br/>last 20 reviews" --> G
     DB --> R["Reply and daily progress"]:::person
 
     classDef local fill:#d9f2e3,stroke:#1a7f4b,color:#0b2e1c
@@ -73,6 +77,21 @@ Without an API key it runs local-only and marks each meal for later review. The 
 ## Does the memory help?
 
 `evals/run_eval.py` re-runs the local model on photos that were already reviewed, with and without the lessons and reference values, and compares the calorie error per photo.
+
+```mermaid
+flowchart LR
+    S[("Reviewed photos<br/>+ final values")]:::code --> A["Local model<br/>no memory"]:::local
+    S --> B["Local model<br/>with memory"]:::local
+    M["Memory rebuilt from<br/>earlier meals only"]:::code --> B
+    A --> D["Compare calorie error<br/>photo by photo"]:::code
+    B --> D
+    D --> V["Keep it, drop it,<br/>or no clear difference"]:::person
+
+    classDef local fill:#d9f2e3,stroke:#1a7f4b,color:#0b2e1c
+    classDef claude fill:#fde3d3,stroke:#c4562a,color:#4a1d0a
+    classDef person fill:#dbe9ff,stroke:#2f6fdb,color:#0c2450
+    classDef code fill:#eceff3,stroke:#6b7685,color:#1c232c
+```
 
 ```bash
 python3 evals/run_eval.py                                  # last 20 photos: no memory vs. full memory
