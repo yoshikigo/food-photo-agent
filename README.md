@@ -70,6 +70,23 @@ Without an API key it runs local-only and marks each meal for later review. The 
 - **As an agent skill:** `skill/SKILL.md` tells a chat agent when to call the script and to relay its output unchanged.
 - **Dashboard:** import `grafana/calorie-tracker.json` in Grafana and pick your PostgreSQL data source.
 
+## Does the memory help?
+
+`evals/run_eval.py` re-runs the local model on photos that were already reviewed, with and without the lessons and reference values, and compares the calorie error per photo.
+
+```bash
+python3 evals/run_eval.py                                  # last 20 photos: no memory vs. full memory
+python3 evals/run_eval.py --variants none,lessons,refs,both --runs 3
+python3 evals/run_eval.py --truth evals/truth.csv          # use weighed meals (id,kcal) where you have them
+```
+
+- **No peeking:** each photo only gets lessons and references learned before that meal. References are rebuilt in a temporary table and the database session is read-only.
+- **Local only:** it calls Ollama, never Claude.
+- **A verdict, not just a score:** paired differences with a 95% bootstrap interval. Under 10 photos it refuses to conclude anything.
+- **Limit:** without `--truth`, the answer key is Claude's review. Claude saw the local estimate while reviewing, so the key can lean towards it.
+
+Results go to `evals/results/`, which git ignores because they describe your meals.
+
 ## Privacy
 
 During review the photo is sent to the Anthropic API. Use `--review off` for one photo or `FOOD_REVIEW_MODE=off` for all of them. Photos are also kept in `FOOD_PHOTO_DIR` so they can be reviewed again.
@@ -80,13 +97,18 @@ During review the photo is sent to the Anthropic API. Use `--review off` for one
 TEST_DSN=postgresql://meals:pw@127.0.0.1:5432/meals_test python3 tests/selftest.py
 ```
 
-50 end-to-end checks against a real Postgres, with fake Ollama, Claude and Langfuse servers. Use an empty test database, because the test deletes data. The checks cover the workflow; they do not measure estimation accuracy.
+50 end-to-end checks against a real Postgres, with fake Ollama, Claude and Langfuse servers. Use an empty test database, because the test deletes data. The checks cover the workflow; accuracy is measured by the eval above, which has its own 17 checks:
+
+```bash
+TEST_DSN=postgresql://meals:pw@127.0.0.1:5432/meals_test python3 tests/test_eval.py
+```
 
 ## 中文說明
 
 拍一張餐點照片，本機模型先估熱量，Claude 再審查。Claude 的修正會存成「經驗」和「參考值」，本機模型下次估的時候會帶上。最近 20 筆的誤差中位數降到 15% 以下，就只抽查約 20%，省 API 費用。
 
 - 誤差是跟 Claude 比，不是跟實際秤重比。照片估算只適合看趨勢，不是醫療或營養建議。
+- `evals/run_eval.py` 用審查過的照片重考地端模型，比較「帶經驗」和「不帶」哪個準，用來決定這套記憶值不值得留。
 - 所有指令和環境變數寫在 `food_photo.py` 開頭。
 - 介面、prompt 和回覆是繁體中文。
 
